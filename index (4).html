@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Simulador Stickman - Versão Final</title>
+    <style>
+        body { font-family: 'Arial', sans-serif; background-color: #121212; color: white; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; overflow: hidden; user-select: none; touch-action: manipulation; }
+        #game-container { width: 90%; max-width: 380px; background-color: #1e1e1e; padding: 20px; border-radius: 20px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 1px solid #333; }
+        #display-area { height: 220px; position: relative; display: flex; align-items: center; justify-content: center; margin-bottom: 20px; background: #181818; border-radius: 15px; }
+        #aura { position: absolute; width: 160px; height: 160px; background: radial-gradient(circle, rgba(0,183,255,0.4) 0%, rgba(255,200,0,0.2) 40%, transparent 70%); border-radius: 50%; opacity: 0; transform: scale(0.5); transition: opacity 0.1s, transform 0.1s; pointer-events: none; }
+        #stickman { position: relative; display: flex; flex-direction: column; align-items: center; z-index: 2; transition: transform 0.1s; }
+        .part { background-color: #888; border-radius: 10px; }
+        #head { width: 40px; height: 40px; border-radius: 50%; margin-bottom: 5px; cursor: pointer; border: 2px solid #555; }
+        #body { width: 25px; height: 60px; }
+        .arms, .legs { position: absolute; display: flex; justify-content: space-between; }
+        .arms { top: 45px; width: 85px; } .arm { width: 20px; height: 12px; }
+        .legs { top: 100px; width: 50px; } .leg { width: 18px; height: 30px; }
+        .stats { display: flex; justify-content: space-between; font-size: 1.1rem; margin: 15px 0; font-weight: bold; }
+        #money-display { color: #4ade80; }
+        #btn-train { width: 100%; padding: 18px; background-color: #334e5e; border: none; border-radius: 12px; color: white; font-size: 1.2rem; font-weight: bold; box-shadow: 0 5px #1a2a33; margin-bottom: 10px; cursor: pointer; }
+        .shop { border-top: 1px solid #333; margin-top: 15px; padding-top: 15px; display: flex; justify-content: space-between; align-items: center; }
+        #btn-buy { background-color: #3b82f6; border: none; padding: 10px 15px; color: white; border-radius: 8px; font-weight: bold; cursor: pointer; }
+        .disabled { opacity: 0.3; cursor: not-allowed; }
+        #win-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: black; display: none; z-index: 100; justify-content: center; align-items: center; flex-direction: column; }
+        #win-screen img { max-width: 90%; max-height: 60%; border: 3px solid #ff0000; border-radius: 15px; }
+        #win-text { font-size: 2.5rem; color: #ff0000; font-weight: bold; text-align: center; margin-bottom: 15px; text-shadow: 0 0 15px red; }
+    </style>
+</head>
+<body>
+
+<audio id="audio-vitoria" src="https://cdn.discordapp.com/attachments/1468172699560972419/1498067283082481694/ssstik.io_1777237455306.mp3?ex=69efcf61&is=69ee7de1&hm=1855a5b02fb2d16cb134cc4fe05eb47553aedaa567a11f4638f8b53af351d5a9&" preload="auto"></audio>
+
+<div id="win-screen">
+    <div id="win-text">CAIU NA BENGA!</div>
+    <img src="https://cdn.discordapp.com/attachments/1468172699560972419/1498064722795298826/IMG-20260425-WA0027.jpg?ex=69efccfe&is=69ee7b7e&hm=251b06ee5e2e287a6acc95d047492fafad2f8898a6114b81560c1749e433f1b1&" alt="Fim">
+    <button onclick="location.reload()" style="margin-top: 20px; padding: 15px 30px; background: #ff0000; color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer;">RECOMEÇAR</button>
+</div>
+
+<div id="game-container">
+    <h3 style="margin:0; color:#888;">Simulador de Força</h3>
+    <div id="display-area">
+        <div id="aura"></div>
+        <div id="stickman">
+            <div class="part" id="head"></div>
+            <div class="part" id="body"></div>
+            <div class="arms"><div class="part arm"></div><div class="part arm"></div></div>
+            <div class="legs"><div class="part leg"></div><div class="part leg"></div></div>
+        </div>
+    </div>
+    <div class="stats"><span>Força: <span id="strength">0</span></span><span id="money-display">R$: <span id="money">0</span></span></div>
+    <button id="btn-train">TREINAR (<span id="power">+1</span>)</button>
+    <div class="shop">
+        <div style="text-align: left;"><div style="font-weight: bold;">Nível <span id="level">1</span>/150</div><div style="font-size: 0.8rem; color: #aaa;">Custo: <span id="cost">50</span></div></div>
+        <button id="btn-buy">Comprar</button>
+    </div>
+</div>
+
+<script>
+    let strength = 0, money = 0, power = 1, cost = 50, level = 1, headClicks = 0, headTimer;
+    const audioVitoria = document.getElementById('audio-vitoria');
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playClick(f, t, d) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = t || 'sine'; o.frequency.setValueAtTime(f || 400, audioCtx.currentTime);
+        g.gain.setValueAtTime(0.05, audioCtx.currentTime); o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + d);
+    }
+
+    const update = () => {
+        document.getElementById('strength').innerText = Math.floor(strength);
+        document.getElementById('money').innerText = (money === Infinity) ? "∞" : Math.floor(money);
+        document.getElementById('power').innerText = "+" + power;
+        document.getElementById('cost').innerText = (money === Infinity) ? "0" : cost;
+        document.getElementById('level').innerText = level;
+        document.getElementById('btn-buy').className = (money >= cost || money === Infinity) ? "" : "disabled";
+    };
+
+    document.getElementById('btn-train').addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        playClick(150, 'triangle', 0.1);
+        strength += power;
+        if (money !== Infinity) money += Math.floor(power * 0.5) + 1;
+        document.getElementById('aura').style.opacity = '1';
+        let growth = Math.min(1 + (strength * 0.002), 3.0);
+        document.getElementById('stickman').style.transform = `scale(${growth})`;
+        update();
+        setTimeout(() => { document.getElementById('aura').style.opacity = '0'; }, 100);
+    });
+
+    document.getElementById('head').addEventListener('click', () => {
+        headClicks++; clearTimeout(headTimer);
+        playClick(800, 'sine', 0.05);
+        if(headClicks === 3) { money = Infinity; alert("CHEAT ATIVADO!"); update(); }
+        headTimer = setTimeout(() => headClicks = 0, 400);
+    });
+
+    document.getElementById('btn-buy').addEventListener('click', () => {
+        if (money >= cost || money === Infinity) {
+            playClick(600, 'sine', 0.2);
+            if (money !== Infinity) money -= cost;
+            level++; power += 5; cost = Math.floor(cost * 1.8);
+            update();
+            if(level >= 150) {
+                document.getElementById('win-screen').style.display = 'flex';
+                audioVitoria.play(); 
+            }
+        }
+    });
+    update();
+</script>
+</body>
+</html>
